@@ -9,6 +9,7 @@ import {
   type User,
 } from 'firebase/auth'
 import { auth } from './firebase'
+import HouseholdAccess from './HouseholdAccess'
 
 function signInErrorMessage(error: unknown) {
   const code = error instanceof FirebaseError ? error.code : undefined
@@ -61,7 +62,12 @@ function GoogleSignIn({ auth }: { auth: Auth }) {
 
   return (
     <>
-      {user && <p>Signed in as {user.email ?? user.displayName ?? 'a Google user'}.</p>}
+      {user && (
+        <>
+          <p>Signed in as {user.email ?? user.displayName ?? 'a Google user'}.</p>
+          <HouseholdAccess key={user.uid} auth={auth} />
+        </>
+      )}
       <button type="button" disabled={pending} onClick={changeSession}>{action}</button>
       {pending && <p role="status">{user ? 'Signing out…' : 'Signing in…'}</p>}
       {error && <p role="alert">{error}</p>}

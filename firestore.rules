@@ -1,0 +1,15 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /households/{householdId} {
+      allow get: if request.auth != null
+        && exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
+    }
+
+    // Subcollections, collection queries, and all client writes are closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -28,12 +28,39 @@ Run `npm run dev` and open the localhost URL shown by Vite. Sign in, reload to c
 
 [Firebase Web SDK setup](https://firebase.google.com/docs/web/setup) · [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin)
 
-## Before connecting Firestore
+## Publish the sign-in preview
 
-1. In **Firestore Database → Data**, verify the exact path `households/apartment`. If only `Hausholds` exists, inspect its contents before creating the canonical document or planning a migration.
-2. Review the active rules in **Firestore Database → Rules**. Use a deny-all policy until the household rules are ready, and remove any broad test-mode or authenticated-user grants.
-3. Have both intended members sign in once. In **Authentication → Users**, verify their Google accounts and copy their Firebase UIDs. As an administrator, create exactly one membership document per UID at `households/apartment/members/{firebaseUid}` using the Firebase Console. Use the UID as the document ID. When membership is based on document existence, removing that document revokes membership.
-4. Grant access through explicit path-specific rules. Require authentication and check for a membership document at the requested household using `request.auth.uid`. Deny all client writes to membership documents. Restrict meter and reading writes to authorized members, validate required and allowed fields and types, and bind reading attribution to the signed-in UID. Preserve the creator and creation timestamp on updates, and verify that a referenced meter belongs to the same household.
-5. Test both member and nonmember access, unauthenticated access, and attempted client membership writes before connecting the frontend. A successful Google login establishes identity. The Firestore rules determine household access.
+1. In [GitHub Actions variables](https://github.com/shevandrin/apartment/settings/variables/actions), add the four `VITE_FIREBASE_*` entries listed above as repository variables. Use the same values as in `.env.local`.
+2. In [GitHub Pages settings](https://github.com/shevandrin/apartment/settings/pages), set **Build and deployment → Source** to **GitHub Actions**.
+3. In [Firebase Authentication settings](https://console.firebase.google.com/project/apartment-e2c69/authentication/settings), add `shevandrin.github.io` under **Authorized domains**.
+4. Push the workflow and Vite configuration to `main`. Follow **Deploy Apartment to GitHub Pages** in the repository's Actions tab. When it succeeds, open [Apartment](https://shevandrin.github.io/apartment/) and test Google sign-in.
 
-[Firestore rule conditions](https://firebase.google.com/docs/firestore/security/rules-conditions)
+The preview lets each user sign in so their Firebase UID appears in **Authentication → Users**. Follow the steps below to grant household access.
+
+## Set up Firestore access
+
+The initial [rules](firestore.rules) allow an authenticated user to get a household document by ID when that household contains a membership document for their Firebase UID. Collection queries, direct reads of subcollections, and all client writes are denied. Meter and reading access will be added with their own rules when those features are implemented.
+
+1. Open **Firestore Database → Data** in the Apartment project and select `households/apartment`.
+2. Have both intended members sign in to the app once. In **Authentication → Users**, verify their Google accounts and copy their Firebase UIDs.
+3. As a project administrator, use **Start collection** in the `apartment` document and name the collection `members`. Add one document per intended member, using their exact Firebase UID as its document ID. If the editor asks for a field, use `role` (string) with value `member`. Membership depends on the document's existence. To revoke access, delete that UID's document.
+4. In **Firestore Database → Rules**, replace the editor contents with `firestore.rules`. Run the checks below in **Rules Playground** against the draft. Once they pass, click **Publish**.
+
+| Simulation | Document path | Authentication | Expected |
+| --- | --- | --- | --- |
+| Get | `/households/apartment` | Each authorized UID | Allow |
+| Get | `/households/apartment` | A UID without a membership document | Deny |
+| Get | `/households/apartment` | Unauthenticated | Deny |
+| Create | `/households/apartment/members/{outsiderUid}` | That same unauthorized UID | Deny |
+| Update | `/households/apartment` | An authorized UID | Deny |
+| Get | `/households/apartment/readings/example` | An authorized UID | Deny |
+
+For the create and update simulations, supply sample document data such as `{"role":"member"}` or `{"name":"Our apartment"}` respectively. The app currently signs users in through Firebase Authentication. These rules govern Firestore separately.
+
+[Firestore rule conditions](https://firebase.google.com/docs/firestore/security/rules-conditions) · [Rules Playground](https://firebase.google.com/docs/firestore/security/get-started#testing_rules)
+
+## Verify household access in the app
+
+After publishing the rules and configuring membership, sign in and check for the household name and **Household connected**. A permission error means the administrator should check membership and the deployed rules. Use **Try again** after correcting them. Check with an authorized account and an account without membership. Sign out and ensure the household name disappears.
+
+The access check fetches the document from the server to confirm current permissions. Connection failures show a retry option. The component discards a pending result when the account changes or signs out.
