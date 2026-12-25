@@ -79,3 +79,35 @@ fieldset {
 .meters h3 {
   margin-top: 0;
 }
+
+.section-nav {
+  margin-block: 1.5rem;
+}
+
+.section-nav button[aria-pressed="true"] {
+  font-weight: 700;
+  box-shadow: inset 0 -3px currentColor;
+}
+
+.reading-summary {
+  margin-block: 1rem;
+}
+
+.reading-summary p {
+  margin-block: 0.4rem;
+}
+
+.reading-value {
+  font-size: 1.8rem;
+  font-weight: 650;
+}
+
+.reading-value span {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.consumption-value {
+  font-size: 1.25rem;
+  font-weight: 650;
+}

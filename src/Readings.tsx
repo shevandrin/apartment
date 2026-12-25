@@ -78,8 +78,9 @@ function operationError(error: unknown) {
   return error instanceof Error ? error.message : 'Could not complete the request.'
 }
 
-export default function Readings({ auth, meterId, unit, active }: {
+export default function Readings({ auth, meterId, unit, active, view = 'history' }: {
   auth: Auth; meterId: string; unit: string; active: boolean
+  view?: 'summary' | 'history'
 }) {
   const [readings, setReadings] = useState<Reading[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -170,15 +171,33 @@ export default function Readings({ auth, meterId, unit, active }: {
     }
   }
 
+  const latest = readings.at(-1)
+  const previous = readings.at(-2)
+  const interval = latest ? consumption(previous, latest) : null
+
   return (
-    <section aria-label="Reading history">
-      <h4>Readings</h4>
+    <section aria-label={view === 'summary' ? 'Latest reading' : 'Reading history'}>
+      {view === 'history' && <h4>Readings</h4>}
+      {view === 'summary' && loaded && latest && interval && (
+        <div className="reading-summary">
+          <p>Latest reading</p>
+          <p className="reading-value">{latest.value} <span>{latest.unit}</span></p>
+          <p><time dateTime={dateInput(latest.readingDate)}>{dateInput(latest.readingDate)}</time></p>
+          {interval.value === null ? <p>{interval.explanation}</p> : (
+            <>
+              <p>Consumption since previous reading</p>
+              <p className="consumption-value">{interval.value} {latest.unit}</p>
+              <p>{previous && dateInput(previous.readingDate)} – {dateInput(latest.readingDate)}</p>
+            </>
+          )}
+        </div>
+      )}
       <p role="status">{busy ? 'Waiting for server confirmation…' : sync}</p>
       {loadError && <p role="alert">{loadError}</p>}
       {loadError && <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry readings</button>}
       {error && <p role="alert">{error}</p>}
       {loaded && readings.length === 0 && <p>No readings yet.</p>}
-      <ol className="readings">
+      <ol className="readings" hidden={view !== 'history'}>
         {readings.map((reading, index) => {
           const interval = consumption(readings[index - 1], reading)
           return (

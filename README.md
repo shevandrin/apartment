@@ -110,3 +110,11 @@ Then check in the app:
 4. Add an unmarked decrease and verify that it displays a warning.
 5. Refresh, check both devices, and test the delete confirmation.
 6. Open the same record for editing on two devices. Save on one device, then try saving on the other. The stale edit must be rejected.
+
+## Dashboard
+
+The default Dashboard displays active meters with their latest reading, reading date, and consumption over the last interval, including both interval dates. Existing reset, replacement, decrease, and unit-change handling applies. Add reading opens the same reading form used in history.
+
+Use Meters & history to edit meters and inspect all readings, including inactive meters. Switching sections preserves an open reading form. No active meters and no readings have separate empty states.
+
+Before committing, check a meter with at least two readings, add another reading from Dashboard, and confirm the summary updates. Switch to Meters & history to edit or delete it, then return to Dashboard and confirm the summary recalculates. Deactivate a meter and verify it is hidden on Dashboard and remains accessible in Meters & history.

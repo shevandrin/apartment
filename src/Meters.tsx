@@ -107,6 +107,7 @@ function MeterForm({ meter, busy, onSave, onCancel }: {
 }
 
 export default function Meters({ auth }: { auth: Auth }) {
+  const [view, setView] = useState<'dashboard' | 'manage'>('dashboard')
   const [meters, setMeters] = useState<Meter[]>([])
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -166,23 +167,33 @@ export default function Meters({ auth }: { auth: Auth }) {
 
   return (
     <section aria-labelledby="meters-heading">
-      <h2 id="meters-heading">Meters</h2>
+      <nav className="actions section-nav" aria-label="Household sections">
+        <button type="button" aria-pressed={view === 'dashboard'} disabled={editing !== null}
+          onClick={() => setView('dashboard')}>Dashboard</button>
+        <button type="button" aria-pressed={view === 'manage'} disabled={editing !== null}
+          onClick={() => setView('manage')}>Meters &amp; history</button>
+      </nav>
+      <h2 id="meters-heading">{view === 'dashboard' ? 'Dashboard' : 'Meters & history'}</h2>
       <p role="status">{busy ? 'Saving meter. Waiting for server confirmation…' : sync}</p>
       {error && <p role="alert">{error}</p>}
       {!loaded && <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry loading meters</button>}
-      {loaded && meters.length === 0 && <p>No meters yet. Add your first meter.</p>}
+      {loaded && meters.length === 0 && <p>No meters yet. Add your first meter in Meters &amp; history.</p>}
+      {loaded && meters.length > 0 && view === 'dashboard' && !meters.some(meter => meter.active)
+        && <p>No active meters. Activate a meter in Meters &amp; history.</p>}
       <ul className="meters">
         {meters.map(meter => (
-          <li key={meter.id}>
+          <li key={meter.id} hidden={view === 'dashboard' && !meter.active}>
             <h3>{meter.name}</h3>
             <p>{types[meter.type]} · {meter.unit} · {meter.active ? 'Active' : 'Inactive'}</p>
             {meter.location && <p>{meter.location}</p>}
-            <button type="button" disabled={editing !== null} onClick={() => setEditing(meter)}>Edit meter</button>
-            <Readings auth={auth} meterId={meter.id} unit={meter.unit} active={meter.active} />
+            {view === 'manage' && <button type="button" disabled={editing !== null}
+              onClick={() => setEditing(meter)}>Edit meter</button>}
+            <Readings auth={auth} meterId={meter.id} unit={meter.unit} active={meter.active}
+              view={view === 'dashboard' ? 'summary' : 'history'} />
           </li>
         ))}
       </ul>
-      {editing === null && <button type="button" disabled={!loaded} onClick={() => setEditing('new')}>Add meter</button>}
+      {view === 'manage' && editing === null && <button type="button" disabled={!loaded} onClick={() => setEditing('new')}>Add meter</button>}
       {editing !== null && <MeterForm
         key={editing === 'new' ? 'new' : editing.id}
         meter={editing === 'new' ? emptyMeter : editing}
