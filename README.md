@@ -1,6 +1,6 @@
 # Apartment
 
-Apartment tracks household utility meter readings. The current stage provides Google sign-in, household access checks, and meter management.
+Apartment tracks household utility meter readings. The current stage provides Google sign-in, household access checks, meter management, and reading history.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ The preview lets each user sign in so their Firebase UID appears in **Authentica
 
 ## Set up Firestore access
 
-The initial [rules](firestore.rules) allow an authenticated user to get a household document by ID when that household contains a membership document for their Firebase UID. Household collection queries and direct membership reads are denied. Members can read, create, and update meters with validated fields. Meter deletion and all reading writes are denied.
+The initial [rules](firestore.rules) allow an authenticated user to get a household document by ID when that household contains a membership document for their Firebase UID. Household collection queries and direct membership reads are denied. Members can read, create, and update meters with validated fields. Meter deletion is denied. Members can manage readings with immutable creation attribution and validated values.
 
 1. Open **Firestore Database → Data** in the Apartment project and select `households/apartment`.
 2. Have both intended members sign in to the app once. In **Authentication → Users**, verify their Google accounts and copy their Firebase UIDs.
@@ -73,7 +73,7 @@ Publish the updated `firestore.rules` in the Firebase Console before testing. In
 - Members can list meters and create/update a valid meter.
 - Unauthenticated users and authenticated nonmembers cannot read or write meters.
 - Invalid types, wrong units, missing required fields, extra fields, and a string instead of a boolean for `active` are rejected.
-- Deletion, reading writes, and membership writes are rejected for members too.
+- Meter deletion and membership writes are rejected for members too.
 
 Example create payload at `/households/apartment/meters/test-meter`:
 
@@ -82,3 +82,31 @@ Example create payload at `/households/apartment/meters/test-meter`:
 ```
 
 Then test adding a meter, editing it, deactivating it, and seeing changes on another signed-in device. The UI distinguishes cached data, pending writes, and server synchronization. A save waits for server confirmation, so reconnect if it remains pending. Offline persistence and conflict handling for future readings are separate stages.
+
+## Meter readings
+
+Each meter shows its readings and supports adding, editing, and deleting them. Deletion requires confirmation. Inactive meters retain history and allow corrections, but new readings require an active meter. Records are stored at `households/apartment/readings/{generatedId}` and reference `meterId`.
+
+The reading date is a Firestore Timestamp at midnight UTC for the chosen calendar date, displayed as YYYY-MM-DD. Creation and modification use server timestamps (`createdAt`, `updatedAt`) and Firebase UIDs (`createdBy`, `updatedBy`). The reading stores its unit at creation. Editing preserves the meter, unit, creator, and creation time. Both household members may correct readings. A transaction checks the original modification timestamp before editing or deleting to avoid overwriting a concurrent change.
+
+Consumption is recalculated from readings sorted by calendar date, creation time, and document ID. On the same calendar date, creation order determines consecutive readings. A reset or replacement marker belongs to the first reading after that event, which becomes a new baseline. Consumption across the event is unavailable. Decreases without an event and changes of unit show a warning instead of a consumption number. Editing dates or deleting a record recalculates adjacent intervals. Intervals are not calendar-month totals.
+
+At this stage, reading writes require a connection. A transaction fails offline and leaves the form available for retry. Cached read data is labeled separately. The app waits for server confirmation and keeps one generated document ID for retries of each new reading form.
+
+Run `npm test` (Node.js 24 or newer) for date, ordering, consumption, reset, replacement, and invalid-data checks.
+
+Before trying the UI, publish the updated `firestore.rules` in Firebase Console. The existing published meter rules do not grant reading access. Verify these cases in Rules Playground or the Emulator Suite:
+- Both members may read readings. Anonymous users and nonmembers receive a denial.
+- A member may create a reading for an existing active meter with that meter's unit and their own creator UID.
+- Negative values, invalid kinds, extra fields, nonexistent meters, forged attribution, and altered creation timestamps are denied.
+- Updates preserve meter ID, stored unit, creator UID, and creation timestamp, and set the updater UID and server modification timestamp.
+- Members may delete readings, while nonmembers cannot.
+- Membership writes remain denied.
+
+Then check in the app:
+1. Add a regular reading with value 100 and a second with value 125 on a later date. Expect consumption 25.
+2. Edit the second value to 130. Expect consumption 30 and unchanged creator attribution.
+3. Add a later reset/replacement reading with value 5. Expect a new baseline. Add a regular reading with value 8 after it and expect consumption 3.
+4. Add an unmarked decrease and verify that it displays a warning.
+5. Refresh, check both devices, and test the delete confirmation.
+6. Open the same record for editing on two devices. Save on one device, then try saving on the other. The stale edit must be rejected.

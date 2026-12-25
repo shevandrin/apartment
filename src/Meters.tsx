@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import Readings from './Readings'
 import type { Auth } from 'firebase/auth'
 import {
   collection, doc, getFirestore, onSnapshot, setDoc, updateDoc,
@@ -177,6 +178,7 @@ export default function Meters({ auth }: { auth: Auth }) {
             <p>{types[meter.type]} · {meter.unit} · {meter.active ? 'Active' : 'Inactive'}</p>
             {meter.location && <p>{meter.location}</p>}
             <button type="button" disabled={editing !== null} onClick={() => setEditing(meter)}>Edit meter</button>
+            <Readings auth={auth} meterId={meter.id} unit={meter.unit} active={meter.active} />
           </li>
         ))}
       </ul>
