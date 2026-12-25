@@ -2,12 +2,36 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /households/{householdId} {
-      allow get: if request.auth != null
+    function isMember(householdId) {
+      return request.auth != null
         && exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
     }
 
-    // Subcollections, collection queries, and all client writes are closed.
+    function validMeter(data) {
+      return data.keys().hasAll(['name', 'type', 'unit', 'active'])
+        && data.keys().hasOnly(['name', 'type', 'unit', 'location', 'active'])
+        && data.name is string && data.name.size() <= 100
+        && data.name.matches('.*[^ ].*')
+        && data.type in ['electricity', 'coldWater', 'hotWater', 'heating']
+        && data.unit is string && data.unit.size() <= 30
+        && data.unit.matches('.*[^ ].*')
+        && (data.type != 'electricity' || data.unit == 'kWh')
+        && (!(data.type in ['coldWater', 'hotWater']) || data.unit == 'm³')
+        && data.get('location', '') is string
+        && data.get('location', '').size() <= 150
+        && data.active is bool;
+    }
+
+    match /households/{householdId} {
+      allow get: if isMember(householdId);
+
+      match /meters/{meterId} {
+        allow read: if isMember(householdId);
+        allow create, update: if isMember(householdId)
+          && validMeter(request.resource.data);
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

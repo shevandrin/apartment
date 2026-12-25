@@ -1,6 +1,6 @@
 # Apartment
 
-Apartment tracks household utility meter readings. The current stage provides Google sign-in and sign-out.
+Apartment tracks household utility meter readings. The current stage provides Google sign-in, household access checks, and meter management.
 
 ## Run locally
 
@@ -39,7 +39,7 @@ The preview lets each user sign in so their Firebase UID appears in **Authentica
 
 ## Set up Firestore access
 
-The initial [rules](firestore.rules) allow an authenticated user to get a household document by ID when that household contains a membership document for their Firebase UID. Collection queries, direct reads of subcollections, and all client writes are denied. Meter and reading access will be added with their own rules when those features are implemented.
+The initial [rules](firestore.rules) allow an authenticated user to get a household document by ID when that household contains a membership document for their Firebase UID. Household collection queries and direct membership reads are denied. Members can read, create, and update meters with validated fields. Meter deletion and all reading writes are denied.
 
 1. Open **Firestore Database → Data** in the Apartment project and select `households/apartment`.
 2. Have both intended members sign in to the app once. In **Authentication → Users**, verify their Google accounts and copy their Firebase UIDs.
@@ -64,3 +64,21 @@ For the create and update simulations, supply sample document data such as `{"ro
 After publishing the rules and configuring membership, sign in and check for the household name and **Household connected**. A permission error means the administrator should check membership and the deployed rules. Use **Try again** after correcting them. Check with an authorized account and an account without membership. Sign out and ensure the household name disappears.
 
 The access check fetches the document from the server to confirm current permissions. Connection failures show a retry option. The component discards a pending result when the account changes or signs out.
+
+## Meter management
+
+Meters are stored at `households/apartment/meters/{generatedId}`. Required fields are `name`, `type`, `unit`, and `active`. Optional `location` defaults to an empty string in the UI. Supported types are `electricity`, `coldWater`, `hotWater`, and `heating`. Units are kWh for electricity, m³ for water, and a configurable string for heating. Multiple meters of the same type are supported. Deactivate a meter through Edit meter.
+
+Publish the updated `firestore.rules` in the Firebase Console before testing. In Rules Playground verify:
+- Members can list meters and create/update a valid meter.
+- Unauthenticated users and authenticated nonmembers cannot read or write meters.
+- Invalid types, wrong units, missing required fields, extra fields, and a string instead of a boolean for `active` are rejected.
+- Deletion, reading writes, and membership writes are rejected for members too.
+
+Example create payload at `/households/apartment/meters/test-meter`:
+
+```json
+{"name":"Kitchen cold water","type":"coldWater","unit":"m³","location":"Kitchen","active":true}
+```
+
+Then test adding a meter, editing it, deactivating it, and seeing changes on another signed-in device. The UI distinguishes cached data, pending writes, and server synchronization. A save waits for server confirmation, so reconnect if it remains pending. Offline persistence and conflict handling for future readings are separate stages.

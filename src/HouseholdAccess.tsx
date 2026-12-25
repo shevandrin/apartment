@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Meters from './Meters'
 import type { Auth } from 'firebase/auth'
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore'
 
@@ -57,6 +58,7 @@ export default function HouseholdAccess({ auth }: { auth: Auth }) {
         <>
           <h2>{state.name}</h2>
           <p role="status">Household connected.</p>
+          <Meters auth={auth} />
         </>
       )}
       {state.status === 'error' && (
