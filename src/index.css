@@ -111,3 +111,68 @@ fieldset {
   font-size: 1.25rem;
   font-weight: 650;
 }
+
+.consumption-chart {
+  height: 240px;
+  min-width: 0;
+  width: 100%;
+}
+
+.statistics h5 {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-block: 1rem;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+th, td {
+  border-bottom: 1px solid #888;
+  padding: 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+caption {
+  text-align: left;
+  margin-bottom: 0.5rem;
+}
+
+summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item;
+  align-content: center;
+}
+
+.offline-settings {
+  margin-block: 1rem;
+}
+
+.offline-settings summary {
+  font-weight: 600;
+}
+
+.pwa-status {
+  margin-block: 1.5rem;
+}
+
+.pwa-status summary {
+  font-weight: 600;
+}
+
+.backup-settings {
+  margin-block: 1.5rem;
+}
+
+.backup-settings summary {
+  font-weight: 600;
+}

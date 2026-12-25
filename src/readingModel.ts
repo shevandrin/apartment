@@ -2,6 +2,13 @@ import { Timestamp } from 'firebase/firestore'
 
 export type ReadingKind = 'regular' | 'reset' | 'replacement'
 
+export type ReadingSource = {
+  createdBy: string
+  updatedBy: string
+  createdAt: Timestamp
+  updatedAt: Timestamp
+}
+
 export type Reading = {
   id: string
   meterId: string
@@ -13,6 +20,7 @@ export type Reading = {
   updatedBy: string
   createdAt: Timestamp
   updatedAt: Timestamp
+  source?: ReadingSource
 }
 
 export function dateInput(timestamp: Timestamp) {
@@ -36,6 +44,25 @@ export function todayInput() {
   ].join('-')
 }
 
+export function readReadingSource(data: unknown): ReadingSource {
+  if (
+    !data || typeof data !== 'object' || Array.isArray(data)
+    || Object.keys(data).length !== 4
+    || !('createdBy' in data) || typeof data.createdBy !== 'string'
+    || !data.createdBy.length || data.createdBy.length > 128
+    || !('updatedBy' in data) || typeof data.updatedBy !== 'string'
+    || !data.updatedBy.length || data.updatedBy.length > 128
+    || !('createdAt' in data) || !(data.createdAt instanceof Timestamp)
+    || !('updatedAt' in data) || !(data.updatedAt instanceof Timestamp)
+  ) {
+    throw new Error('Invalid imported attribution.')
+  }
+  return {
+    createdBy: data.createdBy, updatedBy: data.updatedBy,
+    createdAt: data.createdAt, updatedAt: data.updatedAt,
+  }
+}
+
 export function readReading(id: string, data: Record<string, unknown>): Reading {
   if (
     typeof data.meterId !== 'string'
@@ -55,6 +82,7 @@ export function readReading(id: string, data: Record<string, unknown>): Reading 
     unit: data.unit, kind: data.kind as ReadingKind,
     createdBy: data.createdBy, updatedBy: data.updatedBy,
     createdAt: data.createdAt, updatedAt: data.updatedAt,
+    ...(data.source === undefined ? {} : { source: readReadingSource(data.source) }),
   }
 }
 

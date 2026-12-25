@@ -22,6 +22,15 @@ service cloud.firestore {
         && data.active is bool;
     }
 
+    function validSource(data) {
+      return data is map
+        && data.keys().hasAll(['createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
     function validReading(data, householdId) {
       return data.keys().hasAll([
           'meterId', 'readingDate', 'value', 'unit', 'kind',
@@ -29,8 +38,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'meterId', 'readingDate', 'value', 'unit', 'kind',
-          'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+          'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'source'
         ])
+        && (!('source' in data) || validSource(data.source))
         && data.meterId is string
         && data.meterId.size() > 0 && data.meterId.size() <= 1500
         && exists(/databases/$(database)/documents/households/$(householdId)/meters/$(data.meterId))
@@ -56,18 +66,20 @@ service cloud.firestore {
           && validReading(request.resource.data, householdId)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time
-          && request.resource.data.unit == get(
-            /databases/$(database)/documents/households/$(householdId)/meters/$(request.resource.data.meterId)
-          ).data.unit
-          && get(
-            /databases/$(database)/documents/households/$(householdId)/meters/$(request.resource.data.meterId)
-          ).data.active == true;
+          && (('source' in request.resource.data)
+            || (request.resource.data.unit == get(
+              /databases/$(database)/documents/households/$(householdId)/meters/$(request.resource.data.meterId)
+            ).data.unit
+            && get(
+              /databases/$(database)/documents/households/$(householdId)/meters/$(request.resource.data.meterId)
+            ).data.active == true));
         allow update: if isMember(householdId)
           && validReading(request.resource.data, householdId)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.meterId == resource.data.meterId
-          && request.resource.data.unit == resource.data.unit;
+          && request.resource.data.unit == resource.data.unit
+          && request.resource.data.get('source', null) == resource.data.get('source', null);
         allow delete: if isMember(householdId);
       }
 

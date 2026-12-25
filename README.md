@@ -118,3 +118,84 @@ The default Dashboard displays active meters with their latest reading, reading 
 Use Meters & history to edit meters and inspect all readings, including inactive meters. Switching sections preserves an open reading form. No active meters and no readings have separate empty states.
 
 Before committing, check a meter with at least two readings, add another reading from Dashboard, and confirm the summary updates. Switch to Meters & history to edit or delete it, then return to Dashboard and confirm the summary recalculates. Deactivate a meter and verify it is hidden on Dashboard and remains accessible in Meters & history.
+
+## Consumption charts and monthly estimates
+
+In Meters & history, each meter shows a Recharts bar chart of consumption between consecutive readings. Intervals retain their actual start and end dates, so bars can represent different durations. Interval data is also available as an accessible table. Missing or invalid intervals remain unavailable. Charts for different stored units are separated.
+
+Monthly values are estimates for covered days only. The method assumes constant daily consumption over each valid interval and allocates its consumption proportionally across calendar months using UTC day boundaries. For example, an interval from January 20 to February 10 covers 12 January days and 9 February days. No values are extrapolated outside the recorded range. The table shows covered days versus calendar days and marks partial months.
+
+Reset/replacement boundaries, unmarked decreases, and changes of unit are excluded from allocation. Same-day changes lack elapsed time for allocation and are flagged as omitted. Zero consumption is retained as a known value. Unknown consumption remains unavailable rather than becoming zero.
+
+The chart bundle loads when history is opened. Existing Firestore reads provide all required data.
+
+Run npm test for monthly allocation tests, including cross-month intervals, leap years, year boundaries, omitted intervals, same-day changes, and unit changes. In the app, check a meter with at least two readings, inspect its bars and interval table, and confirm monthly coverage. Editing or deleting a reading should update both views.
+
+The 16 dependency advisories found during this stage were resolved by updating the dependency tree, including Firebase 13.5.1, Vite 8.4.6, ESLint 10.17.0, and typescript-eslint 8.77.0. npm audit reports zero known vulnerabilities for the resulting lockfile. After restarting Vite, verify Google sign-in, household loading, reading saves, and charts in the browser.
+
+## Offline access on a trusted device
+
+Offline access is opt-in. Sign in online, open Offline access on this device, and choose Enable on this trusted device and reload. The app attempts multi-tab IndexedDB persistence before starting data queries. If browser persistence fails, it falls back to the current tab's in-memory cache and explains that limitation.
+
+Load the household, dashboard, and history online before disconnecting. Only previously loaded data is available offline. A successful server household check creates an account- and project-specific local verification receipt. During a network outage, the app may show the cached household only for an account with that receipt. The app labels cached household data with the last verification time and rechecks access when the browser reports a restored connection. An explicit permission denial clears the receipt and hides the household. Sign-out also removes the receipt. This receipt controls offline display only. Firestore Security Rules continue to authorize all server operations.
+
+Offline access reflects the last successful verification. Membership changes cannot be checked while disconnected. Cached documents remain in browser storage after sign-out, so enable this feature only on a trusted device. Clear this site's browser data to erase saved copies and reset the preference. The app does not cache Firebase credentials itself.
+
+Save and delete controls are disabled when the browser reports offline or a server check cannot confirm Firebase connectivity. Reading transactions retain their conflict checks and require connectivity. A meter write interrupted after submission may remain pending and synchronize when connectivity returns. Cached lists with no records say no cached data is available, rather than claiming the server collection is empty.
+
+Household data uses the opt-in Firestore cache. The PWA service worker separately caches application files for offline startup after its first successful installation.
+
+Manual verification:
+1. Enable offline access while online and wait for server-synchronized meters and readings.
+2. Disconnect the device, keeping the app open. Confirm the offline banner, cached dashboard/history, and disabled Save controls.
+3. Reconnect and confirm synchronization resumes. Check sign-out and sign-in again online.
+4. In a separate browser profile without saved data, verify offline access cannot show the household.
+
+### Firebase connection indicator
+
+Browser navigator.onLine describes network availability and can remain true on a LAN without internet. The app confirms Firebase connectivity by reading its household document from the server with a five-second timeout. It repeats this check every 30 seconds while the page is visible and when it gains focus. These checks use Firestore reads, including the membership-rule lookup. Checks stop when the household component unmounts and are skipped while the page is hidden.
+
+A functioning localhost Vite server does not count as a Firebase connection. A failed or timed-out server check switches to saved data for a previously verified account and disables saving. A successful subsequent check restores online operation. Permission and authentication denials always reject household access. Connection-loss detection may take up to about 35 seconds while the browser continues to report its LAN as available.
+
+## PWA installation and offline startup
+
+vite-plugin-pwa generates a manifest and a service worker scoped to /apartment/. Application HTML, JavaScript (including the statistics chunk), CSS, and icons are precached. The service worker's fetch strategies cover application assets. Firebase requests use the SDK and its opt-in data cache.
+
+The manifest includes standalone display, a house-and-meter icon, 192/512 PNG icons, a maskable icon, and an Apple touch icon. Open the published HTTPS site in Safari on iPhone and use Share → Add to Home Screen. In Android Chrome, use the browser's install menu.
+
+When a new app version is waiting, Update and reload appears. The user must confirm after saving changes in every open Apartment tab. Choosing Later keeps the current version running. Old application caches are cleaned when the new worker activates.
+
+To test locally, use production preview:
+1. Run npm run build, then npm run preview.
+2. Open http://localhost:4173/apartment/. This is a separate origin from the dev server, so sign in and enable offline access here too.
+3. Wait for App files are ready for offline use, then load the dashboard and history while connected.
+4. Disconnect, reload the page, and confirm the app and cached household data load. Signing in for the first time requires a connection.
+5. Reconnect and verify Firebase connectivity and synchronization resume.
+
+The service worker is inactive during npm run dev. Installation on a phone should be tested using the published GitHub Pages HTTPS address.
+
+The PWA build's workbox-build dependency currently requires a scoped glob override to ^14.0.6 to avoid known advisories. Its globSync API is exercised by the production build. npm audit reports zero known vulnerabilities with the updated lockfile.
+
+## JSON backups, CSV exports, and import
+
+Backups and export appears below the meters after household access is granted. Both export actions read the server, so connect first.
+
+JSON format apartment-backup version 1 includes the household ID/name/optional creation time, all meters, and all readings. Firestore timestamps are encoded with integer seconds and nanoseconds. Membership is administered in Firebase Console. The backup contains user UIDs and should be stored privately. CSV exports reading IDs, meter names/types, reading dates/values/units, counter events, creation/modification attribution, and the optional source creator. CSV uses UTF-8 BOM, quoted fields, and formula neutralization for spreadsheet text cells.
+
+Import supports JSON files up to 20 MB. Selecting a file validates it before writing and compares its IDs with current server data. The preview reports missing records, matching records, and conflicting IDs. Matches compare meter fields or reading date/value/unit/event/meter. Existing attribution is retained when a matching record is skipped. Conflicts block import. Household profile and membership are managed separately in Firebase Console.
+
+Import preserves IDs, adds missing meters first, and then adds missing readings. It uses transactions of at most five records, with a second conflict check at commit time. Each transaction is atomic, but the complete import can span multiple transactions. If interrupted, the operation reports confirmed additions. Retry the same file to skip committed records and resume. This also handles a lost commit response without creating duplicate IDs.
+
+Restored readings record the authenticated importer and server creation/modification times as the actual write attribution. Original source attribution is retained in the optional source map, whose fields are immutable on subsequent edits. Source attribution comes from the backup file and is not an authenticated identity claim. Imports can restore historical readings for inactive meters and prior units. The referenced meter must exist and household membership is still required.
+
+Publish the updated firestore.rules before restoring missing readings. The source field is validated independently and cannot grant membership. Existing normal reading creation continues to require the current meter unit and an active meter. Ordinary edits preserve source attribution.
+
+Manual checks:
+1. Export JSON and CSV and confirm your meter names, units, and dates.
+2. Select that JSON for preview. With no intervening edits, expect zero additions and all records skipped.
+3. Edit a value in a copy of the JSON while retaining its ID. Preview should report a conflict and disable Import missing records.
+4. To test restoration, export a temporary reading, delete only that test reading in the app, and preview the saved JSON. Confirm the missing reading before importing.
+5. Check the restored reading, its source creator and importer. Preview the same file again and expect it to be skipped.
+6. Verify in Rules Playground that a nonmember cannot read or create imported records and a member cannot forge the actual creator, mutate source attribution on update, or grant membership.
+
+npm test covers JSON round trips, timestamp precision, malformed inputs, duplicate IDs, missing meter references, conflicts, resumable import matching, and CSV quoting/formula safety.

@@ -10,6 +10,10 @@ import {
 } from 'firebase/auth'
 import { auth } from './firebase'
 import HouseholdAccess from './HouseholdAccess'
+import OfflineSettings from './OfflineSettings'
+import PwaStatus from './PwaStatus'
+import { forgetHouseholdAccess } from './offlineAccess'
+import { reportFirebaseConnection, useBrowserOnline, useConnectionStatus } from './useOnline'
 
 function signInErrorMessage(error: unknown) {
   const code = error instanceof FirebaseError ? error.code : undefined
@@ -31,11 +35,16 @@ function signInErrorMessage(error: unknown) {
 }
 
 function GoogleSignIn({ auth }: { auth: Auth }) {
+  const browserOnline = useBrowserOnline()
+  const connection = useConnectionStatus()
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => onAuthStateChanged(auth, setUser), [auth])
+  useEffect(() => onAuthStateChanged(auth, nextUser => {
+    reportFirebaseConnection('checking')
+    setUser(nextUser)
+  }), [auth])
 
   async function changeSession() {
     setPending(true)
@@ -43,7 +52,9 @@ function GoogleSignIn({ auth }: { auth: Auth }) {
 
     try {
       if (user) {
+        const signedOutUid = user.uid
         await signOut(auth)
+        forgetHouseholdAccess(auth.app.options.projectId ?? '', signedOutUid)
       } else {
         await signInWithPopup(auth, new GoogleAuthProvider())
       }
@@ -62,13 +73,19 @@ function GoogleSignIn({ auth }: { auth: Auth }) {
 
   return (
     <>
+      <p role="status">{!user ? 'Sign in to check the Firebase connection.'
+        : connection === 'online' ? 'Connected to Firebase.'
+          : connection === 'offline'
+            ? 'Firebase unavailable — saved data only. Reconnect to save changes.'
+            : 'Checking connection to Firebase…'}</p>
       {user && (
         <>
           <p>Signed in as {user.email ?? user.displayName ?? 'a Google user'}.</p>
+          <OfflineSettings />
           <HouseholdAccess key={user.uid} auth={auth} />
         </>
       )}
-      <button type="button" disabled={pending} onClick={changeSession}>{action}</button>
+      <button type="button" disabled={pending || (!browserOnline && !user)} onClick={changeSession}>{action}</button>
       {pending && <p role="status">{user ? 'Signing out…' : 'Signing in…'}</p>}
       {error && <p role="alert">{error}</p>}
     </>
@@ -80,6 +97,7 @@ function App() {
     <main>
       <h1>Apartment</h1>
       <p>Household utility meter tracker</p>
+      <PwaStatus />
       {auth ? (
         <GoogleSignIn auth={auth} />
       ) : (

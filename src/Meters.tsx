@@ -1,42 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Readings from './Readings'
+import { useOnline } from './useOnline'
 import type { Auth } from 'firebase/auth'
 import {
   collection, doc, getFirestore, onSnapshot, setDoc, updateDoc,
 } from 'firebase/firestore'
 
-const types = {
-  electricity: 'Electricity',
-  coldWater: 'Cold water',
-  hotWater: 'Hot water',
-  heating: 'Heating',
-}
-
-type Meter = {
-  id: string
-  name: string
-  type: keyof typeof types
-  unit: string
-  location: string
-  active: boolean
-}
-
-function readMeter(id: string, data: Record<string, unknown>): Meter {
-  if (
-    typeof data.name !== 'string'
-    || typeof data.type !== 'string'
-    || !Object.hasOwn(types, data.type)
-    || typeof data.unit !== 'string'
-    || typeof data.active !== 'boolean'
-    || (data.location !== undefined && typeof data.location !== 'string')
-  ) {
-    throw new Error('Invalid meter data')
-  }
-  return {
-    id, name: data.name, type: data.type as Meter['type'], unit: data.unit,
-    location: typeof data.location === 'string' ? data.location : '', active: data.active,
-  }
-}
+import { meterTypes as types, readMeter, type Meter } from './meterModel'
 
 type MeterValues = Omit<Meter, 'id'>
 
@@ -54,6 +24,7 @@ function MeterForm({ meter, busy, onSave, onCancel }: {
   onSave: (values: MeterValues) => void
   onCancel: () => void
 }) {
+  const online = useOnline()
   const [values, setValues] = useState(meter)
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,7 +69,7 @@ function MeterForm({ meter, busy, onSave, onCancel }: {
           Active
         </label>
         <div className="actions">
-          <button type="submit">Save meter</button>
+          <button type="submit" disabled={!online}>Save meter</button>
           <button type="button" onClick={onCancel}>Cancel</button>
         </div>
       </fieldset>
@@ -107,9 +78,11 @@ function MeterForm({ meter, busy, onSave, onCancel }: {
 }
 
 export default function Meters({ auth }: { auth: Auth }) {
+  const online = useOnline()
   const [view, setView] = useState<'dashboard' | 'manage'>('dashboard')
   const [meters, setMeters] = useState<Meter[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [cached, setCached] = useState(true)
   const [error, setError] = useState('')
   const [sync, setSync] = useState('Connecting…')
   const [editing, setEditing] = useState<Meter | 'new' | null>(null)
@@ -130,6 +103,7 @@ export default function Meters({ auth }: { auth: Auth }) {
         return
       }
       setLoaded(true)
+      setCached(snapshot.metadata.fromCache)
       setSync(snapshot.metadata.hasPendingWrites
         ? 'Changes pending synchronization.'
         : snapshot.metadata.fromCache ? 'Cached data. Waiting for connection…' : 'Synchronized.')
@@ -147,6 +121,10 @@ export default function Meters({ auth }: { auth: Auth }) {
 
   async function save(values: MeterValues) {
     if (busy || editing === null) return
+    if (!online) {
+      setError('Reconnect to save this meter.')
+      return
+    }
     const metersRef = collection(getFirestore(auth.app), 'households', 'apartment', 'meters')
     const reference = editing === 'new' ? doc(metersRef) : doc(metersRef, editing.id)
     setBusy(true)
@@ -177,7 +155,7 @@ export default function Meters({ auth }: { auth: Auth }) {
       <p role="status">{busy ? 'Saving meter. Waiting for server confirmation…' : sync}</p>
       {error && <p role="alert">{error}</p>}
       {!loaded && <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry loading meters</button>}
-      {loaded && meters.length === 0 && <p>No meters yet. Add your first meter in Meters &amp; history.</p>}
+      {loaded && meters.length === 0 && <p>{cached ? 'No cached meters available. Reconnect to load them.' : 'No meters yet. Add your first meter in Meters & history.'}</p>}
       {loaded && meters.length > 0 && view === 'dashboard' && !meters.some(meter => meter.active)
         && <p>No active meters. Activate a meter in Meters &amp; history.</p>}
       <ul className="meters">
